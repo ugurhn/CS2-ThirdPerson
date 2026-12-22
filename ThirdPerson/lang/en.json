@@ -1,5 +1,5 @@
 {
-  "Prefix": " [{DARKRED}Third Person{DEFAULT}] ",
+  "Prefix": "[{DARKRED}Third Person{DEFAULT}] ",
   "OnActivated": "Third Person Activated",
   "OnDeactivated": "Third Person Deactivated",
   "NoPermission": "You dont have to access this command."

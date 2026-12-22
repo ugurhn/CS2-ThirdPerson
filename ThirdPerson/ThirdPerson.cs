@@ -124,7 +124,7 @@ namespace ThirdPerson
         {
             if (Config.UseOnlyAdmin && !AdminManager.PlayerHasPermissions(caller, Config.Flag))
             {
-                command.ReplyToCommand(ReplaceColorTags(Localizer["NoPermission"]));
+                command.ReplyToCommand(Localizer["NoPermission"]);
                 return;
             }
 
@@ -186,7 +186,7 @@ namespace ThirdPerson
             Utilities.SetStateChanged(pawn, "CBasePlayerPawn", "m_pCameraServices");
 
             thirdPersonPool[caller] = cam;
-            caller.PrintToChat(ReplaceColorTags(Localizer["Prefix"] + Localizer["OnActivated"]));
+            caller.PrintToChat(Localizer["Prefix"] + Localizer["OnActivated"]);
 
             if (Config.StripOnUse && pawn.WeaponServices != null)
             {
@@ -246,7 +246,7 @@ namespace ThirdPerson
 
                 if (notify)
                 {
-                    caller.PrintToChat(ReplaceColorTags(Localizer["Prefix"] + Localizer["OnDeactivated"]));
+                    caller.PrintToChat(Localizer["Prefix"] + Localizer["OnDeactivated"]);
                 }
             }
 
@@ -266,24 +266,6 @@ namespace ThirdPerson
             }
             thirdPersonPool.Clear();
             weapons.Clear();
-        }
-
-        public string ReplaceColorTags(string input)
-        {
-            string[] colorPatterns =
-            {
-                "{DEFAULT}", "{DARKRED}", "{LIGHTPURPLE}", "{GREEN}", "{OLIVE}", "{LIME}", "{RED}", "{GREY}",
-                "{YELLOW}", "{SILVER}", "{BLUE}", "{DARKBLUE}", "{ORANGE}", "{PURPLE}"
-            };
-            string[] colorReplacements =
-            {
-                "\x01", "\x02", "\x03", "\x04", "\x05", "\x06", "\x07", "\x08", "\x09", "\x0A", "\x0B", "\x0C", "\x10", "\x0E"
-            };
-
-            for (var i = 0; i < colorPatterns.Length; i++)
-                input = input.Replace(colorPatterns[i], colorReplacements[i]);
-
-            return input;
         }
     }
 
