@@ -1,5 +1,13 @@
 {
   "signatures": {
+    "CCSCustomPlayerCamera_EyePosition": {
+      "windows": "48 89 74 24 10 57 48 83 EC 50 80 B9 AC 04 00 00 03 48 8B F2 48 8B F9",
+      "linux": ""
+    },
+    "CCSCustomPlayerCamera_EyeAngles": {
+      "windows": "40 53 48 83 EC 20 44 8B 81 A8 04 00 00 48 8B DA 33 D2 41 83 F8 FF",
+      "linux": ""
+    },
     "CBasePlayerPawn_EyePosition": {
       "windows": "48 89 5C 24 08 57 48 83 EC 20 48 8B F9 48 8B DA 48 8B 89 48 0B 00 00 48 85 C9 74 2C",
       "linux": ""

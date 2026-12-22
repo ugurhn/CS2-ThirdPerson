@@ -15,7 +15,7 @@ namespace ThirdPerson
     public class ThirdPerson : BasePlugin, IPluginConfig<Config>
     {
         public override string ModuleName => "ThirdPerson";
-        public override string ModuleVersion => "2.0.0";
+        public override string ModuleVersion => "2.1.0";
         public override string ModuleAuthor => "BoinK & UgurhanK";
         public override string ModuleDescription => "Basic Third Person";
 
@@ -24,17 +24,15 @@ namespace ThirdPerson
 
         public static Dictionary<CCSPlayerController, CCSCustomPlayerCamera> thirdPersonPool = new();
         public static Dictionary<CCSPlayerController, WeaponList> weapons = new();
-        private static Dictionary<CCSPlayerController, uint> camHandles = new();
-        private static HashSet<uint> activeCamHandles = new();
+        private static Dictionary<nint, (CCSPlayerController controller, uint pawnRaw, uint camRaw)> activeCamMap = new();
+        private static Dictionary<CCSPlayerController, nint> camPtrByPlayer = new();
 
-        private MemoryFunctionWithReturn<nint, nint, nint>? _eyePosFunc;
-        private MemoryFunctionWithReturn<nint, nint, nint>? _eyeAngFunc;
+        private MemoryFunctionWithReturn<nint, nint, nint>? _camEyePosFunc;
+        private MemoryFunctionWithReturn<nint, nint, nint>? _camEyeAngFunc;
+        private MemoryFunctionWithReturn<nint, nint, nint>? _pawnEyePosFunc;
+        private MemoryFunctionWithReturn<nint, nint, nint>? _pawnEyeAngFunc;
         private bool _eyeHookActive;
-        private int _camSvcOff = -1;
         private int _viewEntOff = -1;
-
-        [ThreadStatic] private static int _eyeDepth;
-        [ThreadStatic] private static Stack<(int depth, nint ptr, uint saved)>? _eyeStack;
 
         public override void Load(bool hotReload)
         {
@@ -74,9 +72,8 @@ namespace ThirdPerson
 
             try
             {
-                _camSvcOff = Schema.GetSchemaOffset("CBasePlayerPawn", "m_pCameraServices");
                 _viewEntOff = Schema.GetSchemaOffset("CPlayer_CameraServices", "m_hViewEntity");
-                if (_camSvcOff <= 0 || _viewEntOff <= 0) return;
+                if (_viewEntOff <= 0) return;
 
                 var gdPath = Path.Combine(ModuleDirectory, "gamedata", "thirdperson.json");
                 if (!File.Exists(gdPath)) return;
@@ -84,18 +81,22 @@ namespace ThirdPerson
                 using var doc = JsonDocument.Parse(File.ReadAllText(gdPath));
                 if (!doc.RootElement.TryGetProperty("signatures", out var sigs)) return;
 
-                var eyePosSig = sigs.GetProperty("CBasePlayerPawn_EyePosition").GetProperty("windows").GetString();
-                var eyeAngSig = sigs.GetProperty("CBasePlayerPawn_EyeAngles").GetProperty("windows").GetString();
-                if (string.IsNullOrEmpty(eyePosSig) || string.IsNullOrEmpty(eyeAngSig)) return;
+                var camEyePosSig = sigs.GetProperty("CCSCustomPlayerCamera_EyePosition").GetProperty("windows").GetString();
+                var camEyeAngSig = sigs.GetProperty("CCSCustomPlayerCamera_EyeAngles").GetProperty("windows").GetString();
+                var pawnEyePosSig = sigs.GetProperty("CBasePlayerPawn_EyePosition").GetProperty("windows").GetString();
+                var pawnEyeAngSig = sigs.GetProperty("CBasePlayerPawn_EyeAngles").GetProperty("windows").GetString();
+                if (string.IsNullOrEmpty(camEyePosSig) || string.IsNullOrEmpty(camEyeAngSig) ||
+                    string.IsNullOrEmpty(pawnEyePosSig) || string.IsNullOrEmpty(pawnEyeAngSig))
+                    return;
 
-                _eyePosFunc = new MemoryFunctionWithReturn<nint, nint, nint>(eyePosSig);
-                _eyeAngFunc = new MemoryFunctionWithReturn<nint, nint, nint>(eyeAngSig);
-                _eyePosFunc.Hook(OnEyePre, HookMode.Pre);
-                _eyePosFunc.Hook(OnEyePost, HookMode.Post);
-                _eyeAngFunc.Hook(OnEyePre, HookMode.Pre);
-                _eyeAngFunc.Hook(OnEyePost, HookMode.Post);
+                _pawnEyePosFunc = new MemoryFunctionWithReturn<nint, nint, nint>(pawnEyePosSig);
+                _pawnEyeAngFunc = new MemoryFunctionWithReturn<nint, nint, nint>(pawnEyeAngSig);
+                _camEyePosFunc = new MemoryFunctionWithReturn<nint, nint, nint>(camEyePosSig);
+                _camEyeAngFunc = new MemoryFunctionWithReturn<nint, nint, nint>(camEyeAngSig);
+                _camEyePosFunc.Hook(OnCamEyePosPre, HookMode.Pre);
+                _camEyeAngFunc.Hook(OnCamEyeAngPre, HookMode.Pre);
                 _eyeHookActive = true;
-                Logger.LogInformation("EyePosition/EyeAngles hooks active.");
+                Logger.LogInformation("CCSCustomPlayerCamera EyePosition/EyeAngles hooks active.");
             }
             catch (Exception ex)
             {
@@ -106,53 +107,53 @@ namespace ThirdPerson
 
         private void RemoveEyeHooks()
         {
-            if (_eyePosFunc != null)
+            if (_camEyePosFunc != null)
             {
-                _eyePosFunc.Unhook(OnEyePre, HookMode.Pre);
-                _eyePosFunc.Unhook(OnEyePost, HookMode.Post);
-                _eyePosFunc = null;
+                _camEyePosFunc.Unhook(OnCamEyePosPre, HookMode.Pre);
+                _camEyePosFunc = null;
             }
-            if (_eyeAngFunc != null)
+            if (_camEyeAngFunc != null)
             {
-                _eyeAngFunc.Unhook(OnEyePre, HookMode.Pre);
-                _eyeAngFunc.Unhook(OnEyePost, HookMode.Post);
-                _eyeAngFunc = null;
+                _camEyeAngFunc.Unhook(OnCamEyeAngPre, HookMode.Pre);
+                _camEyeAngFunc = null;
             }
+            _pawnEyePosFunc = null;
+            _pawnEyeAngFunc = null;
             _eyeHookActive = false;
         }
 
-        private HookResult OnEyePre(DynamicHook hook)
+        private HookResult RedirectCameraEye(DynamicHook hook, MemoryFunctionWithReturn<nint, nint, nint>? pawnFn)
         {
-            int d = ++_eyeDepth;
-            if (activeCamHandles.Count == 0) return HookResult.Continue;
+            if (pawnFn == null || activeCamMap.Count == 0) return HookResult.Continue;
 
-            nint pawnPtr = hook.GetParam<nint>(0);
-            if (pawnPtr == 0) return HookResult.Continue;
+            nint camPtr = hook.GetParam<nint>(0);
+            if (!activeCamMap.TryGetValue(camPtr, out var entry)) return HookResult.Continue;
 
-            nint camSvcPtr = Marshal.ReadIntPtr(pawnPtr, _camSvcOff);
-            if (camSvcPtr == 0) return HookResult.Continue;
-
-            nint viewEntPtr = camSvcPtr + _viewEntOff;
-            uint cur = unchecked((uint)Marshal.ReadInt32(viewEntPtr));
-            if (cur == 0 || cur == uint.MaxValue || !activeCamHandles.Contains(cur))
+            if (!entry.controller.IsValid || entry.controller.PlayerPawn.Value is not { IsValid: true } pawn)
+                return HookResult.Continue;
+            if (pawn.EntityHandle.Raw != entry.pawnRaw || pawn.CameraServices == null)
                 return HookResult.Continue;
 
+            nint viewEntPtr = pawn.CameraServices.Handle + _viewEntOff;
+            if (unchecked((uint)Marshal.ReadInt32(viewEntPtr)) != entry.camRaw)
+                return HookResult.Continue;
+
+            nint outPtr = hook.GetParam<nint>(1);
             Marshal.WriteInt32(viewEntPtr, unchecked((int)uint.MaxValue));
-            _eyeStack ??= new Stack<(int, nint, uint)>();
-            _eyeStack.Push((d, viewEntPtr, cur));
-            return HookResult.Continue;
+            try
+            {
+                nint res = pawnFn.Invoke(pawn.Handle, outPtr);
+                hook.SetReturn(res);
+            }
+            finally
+            {
+                Marshal.WriteInt32(viewEntPtr, unchecked((int)entry.camRaw));
+            }
+            return HookResult.Handled;
         }
 
-        private HookResult OnEyePost(DynamicHook hook)
-        {
-            int d = _eyeDepth--;
-            if (_eyeStack != null && _eyeStack.Count > 0 && _eyeStack.Peek().depth == d)
-            {
-                var entry = _eyeStack.Pop();
-                Marshal.WriteInt32(entry.ptr, unchecked((int)entry.saved));
-            }
-            return HookResult.Continue;
-        }
+        private HookResult OnCamEyePosPre(DynamicHook hook) => RedirectCameraEye(hook, _pawnEyePosFunc);
+        private HookResult OnCamEyeAngPre(DynamicHook hook) => RedirectCameraEye(hook, _pawnEyeAngFunc);
 
         private void OnCheckTransmit(CCheckTransmitInfoList infoList)
         {
@@ -311,8 +312,8 @@ namespace ThirdPerson
             Utilities.SetStateChanged(pawn, "CBasePlayerPawn", "m_pCameraServices");
 
             thirdPersonPool[caller] = cam;
-            camHandles[caller] = cam.EntityHandle.Raw;
-            activeCamHandles.Add(cam.EntityHandle.Raw);
+            camPtrByPlayer[caller] = cam.Handle;
+            activeCamMap[cam.Handle] = (caller, pawn.EntityHandle.Raw, cam.EntityHandle.Raw);
             caller.PrintToChat(Localizer["Prefix"] + Localizer["OnActivated"]);
 
             if (Config.StripOnUse && pawn.WeaponServices != null)
@@ -344,10 +345,10 @@ namespace ThirdPerson
         {
             if (!thirdPersonPool.TryGetValue(caller, out var cam)) return;
             thirdPersonPool.Remove(caller);
-            if (camHandles.TryGetValue(caller, out var raw))
+            if (camPtrByPlayer.TryGetValue(caller, out var camPtr))
             {
-                activeCamHandles.Remove(raw);
-                camHandles.Remove(caller);
+                activeCamMap.Remove(camPtr);
+                camPtrByPlayer.Remove(caller);
             }
 
             if (caller.IsValid && caller.PlayerPawn.IsValid && caller.PlayerPawn.Value != null)
@@ -397,8 +398,8 @@ namespace ThirdPerson
                 RemoveCamera(player, false, false);
             }
             thirdPersonPool.Clear();
-            camHandles.Clear();
-            activeCamHandles.Clear();
+            camPtrByPlayer.Clear();
+            activeCamMap.Clear();
             weapons.Clear();
         }
     }
@@ -417,7 +418,7 @@ namespace ThirdPerson
         [JsonPropertyName("BlockButtons")] public bool BlockButtons { get; set; } = true;
         [JsonPropertyName("CameraOffsetX")] public float CameraOffsetX { get; set; } = -110f;
         [JsonPropertyName("CameraOffsetY")] public float CameraOffsetY { get; set; } = 0f;
-        [JsonPropertyName("CameraOffsetZ")] public float CameraOffsetZ { get; set; } = 12f;
+        [JsonPropertyName("CameraOffsetZ")] public float CameraOffsetZ { get; set; } = 0f;
         [JsonPropertyName("FollowOffsetX")] public float FollowOffsetX { get; set; } = 0f;
         [JsonPropertyName("FollowOffsetY")] public float FollowOffsetY { get; set; } = 0f;
         [JsonPropertyName("FollowOffsetZ")] public float FollowOffsetZ { get; set; } = 0f;

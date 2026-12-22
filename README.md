@@ -7,7 +7,7 @@
 ## Requirements
 - CounterStrikeSharp 1.0.381+ (.NET 10)
 
-On Windows, `gamedata/thirdperson.json` hooks `EyePosition`/`EyeAngles` so damage and `+use` work from the player's pawn position instead of the camera. If the hook fails (or on Linux until linux signatures are added), `BlockDamage` and `BlockButtons` act as fallback.
+On Windows, `gamedata/thirdperson.json` hooks `CCSCustomPlayerCamera::EyePosition`/`EyeAngles` (only runs for players using third person) so damage and `+use` work from the player's pawn position instead of the camera. If the hook fails (or on Linux until linux signatures are added), `BlockDamage` and `BlockButtons` act as fallback.
 
 ## Config
 ```json
@@ -19,7 +19,7 @@ On Windows, `gamedata/thirdperson.json` hooks `EyePosition`/`EyeAngles` so damag
   "BlockButtons": true,
   "CameraOffsetX": -110,
   "CameraOffsetY": 0,
-  "CameraOffsetZ": 12,
+  "CameraOffsetZ": 0,
   "FollowOffsetX": 0,
   "FollowOffsetY": 0,
   "FollowOffsetZ": 0,
