@@ -15,7 +15,7 @@ namespace ThirdPerson
     public class ThirdPerson : BasePlugin, IPluginConfig<Config>
     {
         public override string ModuleName => "ThirdPerson";
-        public override string ModuleVersion => "0.0.5";
+        public override string ModuleVersion => "2.0.0";
         public override string ModuleAuthor => "BoinK & UgurhanK";
         public override string ModuleDescription => "Basic Third Person";
 
