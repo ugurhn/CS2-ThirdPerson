@@ -23,11 +23,14 @@ namespace ThirdPerson
         public override void Load(bool hotReload)
         {
             RegisterListener<Listeners.CheckTransmit>(OnCheckTransmit);
+            RegisterListener<Listeners.OnEntityTakeDamagePre>(OnEntityTakeDamagePre);
+            HookEntityOutput("func_button", "OnPressed", OnButtonPressed, HookMode.Pre);
+            HookEntityOutput("func_rot_button", "OnPressed", OnButtonPressed, HookMode.Pre);
+            HookEntityOutput("momentary_rot_button", "OnPressed", OnButtonPressed, HookMode.Pre);
             RegisterEventHandler<EventRoundStart>(OnRoundStart);
             RegisterEventHandler<EventRoundEnd>(OnRoundEnd);
             RegisterEventHandler<EventPlayerDeath>(OnPlayerDeath);
             RegisterEventHandler<EventPlayerDisconnect>(OnPlayerDisconnect);
-            RegisterEventHandler<EventPlayerHurt>(OnPlayerHurt, HookMode.Pre);
 
             AddCommand("css_tp", "Allows to use thirdperson", OnTPCommand);
             AddCommand("css_thirdperson", "Allows to use thirdperson", OnTPCommand);
@@ -35,6 +38,9 @@ namespace ThirdPerson
 
         public override void Unload(bool hotReload)
         {
+            UnhookEntityOutput("func_button", "OnPressed", OnButtonPressed, HookMode.Pre);
+            UnhookEntityOutput("func_rot_button", "OnPressed", OnButtonPressed, HookMode.Pre);
+            UnhookEntityOutput("momentary_rot_button", "OnPressed", OnButtonPressed, HookMode.Pre);
             ClearAllCameras();
         }
 
@@ -97,24 +103,33 @@ namespace ThirdPerson
             return HookResult.Continue;
         }
 
-        private HookResult OnPlayerHurt(EventPlayerHurt @event, GameEventInfo info)
+        private HookResult OnEntityTakeDamagePre(CEntityInstance entity, CTakeDamageInfo info)
         {
-            var victim = @event.Userid;
-            var attacker = @event.Attacker;
+            if (!Config.BlockDamage || thirdPersonPool.Count == 0) return HookResult.Continue;
 
-            if (attacker == null || victim == null || !victim.PlayerPawn.IsValid || victim.PlayerPawn.Value == null)
-                return HookResult.Continue;
+            var attacker = info.Attacker.Value;
+            if (attacker == null || !attacker.IsValid || attacker.DesignerName != "player") return HookResult.Continue;
 
-            if (thirdPersonPool.ContainsKey(attacker))
+            var pawn = attacker.As<CCSPlayerPawn>();
+            var player = pawn.Controller.Value?.As<CCSPlayerController>();
+            if (player != null && thirdPersonPool.ContainsKey(player))
             {
-                if (attacker.IsInfrontOfPlayer(victim))
-                {
-                    var pawn = victim.PlayerPawn.Value;
-                    pawn.Health = Math.Min(pawn.Health + @event.DmgHealth, pawn.MaxHealth);
-                    pawn.ArmorValue += @event.DmgArmor;
-                    Utilities.SetStateChanged(pawn, "CBaseEntity", "m_iHealth");
-                    Utilities.SetStateChanged(pawn, "CCSPlayerPawn", "m_ArmorValue");
-                }
+                return HookResult.Stop;
+            }
+
+            return HookResult.Continue;
+        }
+
+        private HookResult OnButtonPressed(CEntityIOOutput output, string name, CEntityInstance activator, CEntityInstance caller, CVariant value, float delay)
+        {
+            if (!Config.BlockButtons || thirdPersonPool.Count == 0) return HookResult.Continue;
+            if (activator == null || !activator.IsValid || activator.DesignerName != "player") return HookResult.Continue;
+
+            var pawn = activator.As<CCSPlayerPawn>();
+            var player = pawn.Controller.Value?.As<CCSPlayerController>();
+            if (player != null && thirdPersonPool.ContainsKey(player))
+            {
+                return HookResult.Stop;
             }
 
             return HookResult.Continue;
@@ -279,6 +294,8 @@ namespace ThirdPerson
         [JsonPropertyName("UseOnlyAdmin")] public bool UseOnlyAdmin { get; set; } = false;
         [JsonPropertyName("OnlyAdminFlag")] public string Flag { get; set; } = "@css/slay";
         [JsonPropertyName("StripOnUse")] public bool StripOnUse { get; set; } = false;
+        [JsonPropertyName("BlockDamage")] public bool BlockDamage { get; set; } = true;
+        [JsonPropertyName("BlockButtons")] public bool BlockButtons { get; set; } = true;
         [JsonPropertyName("CameraOffsetX")] public float CameraOffsetX { get; set; } = -110f;
         [JsonPropertyName("CameraOffsetY")] public float CameraOffsetY { get; set; } = 0f;
         [JsonPropertyName("CameraOffsetZ")] public float CameraOffsetZ { get; set; } = 12f;

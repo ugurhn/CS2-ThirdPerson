@@ -13,6 +13,8 @@
   "UseOnlyAdmin": false,
   "OnlyAdminFlag": "@css/slay",
   "StripOnUse": false,
+  "BlockDamage": true,
+  "BlockButtons": true,
   "CameraOffsetX": -110,
   "CameraOffsetY": 0,
   "CameraOffsetZ": 12,
