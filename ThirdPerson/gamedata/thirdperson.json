@@ -1,0 +1,12 @@
+{
+  "signatures": {
+    "CBasePlayerPawn_EyePosition": {
+      "windows": "48 89 5C 24 08 57 48 83 EC 20 48 8B F9 48 8B DA 48 8B 89 48 0B 00 00 48 85 C9 74 2C",
+      "linux": ""
+    },
+    "CBasePlayerPawn_EyeAngles": {
+      "windows": "48 89 5C 24 10 57 48 81 EC 80 00 00 00 48 8B F9 48 8B DA 48 8B 89 48 0B 00 00 48 85",
+      "linux": ""
+    }
+  }
+}
