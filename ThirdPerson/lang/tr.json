@@ -1,0 +1,6 @@
+{
+  "Prefix": " [{DARKRED}Third Person{DEFAULT}] ",
+  "OnActivated": "Third Person Acildi",
+  "OnDeactivated": "Third Person Kapatildi",
+  "NoPermission": "Bu komutu kullanmak icin yetkin yok."
+}
